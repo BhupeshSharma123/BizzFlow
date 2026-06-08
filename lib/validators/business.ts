@@ -1,0 +1,5 @@
+import { z } from "zod";
+export const customerSchema=z.object({name:z.string().min(2),email:z.string().email().optional().or(z.literal("")),phone:z.string().optional(),address:z.string().optional(),company:z.string().optional(),status:z.enum(["ACTIVE","LEAD","INACTIVE"]).default("LEAD")});
+export const productSchema=z.object({name:z.string().min(2),sku:z.string().min(2),category:z.string().optional(),costPrice:z.coerce.number().nonnegative(),sellingPrice:z.coerce.number().nonnegative(),quantity:z.coerce.number().int().nonnegative(),lowStockAt:z.coerce.number().int().default(10)});
+export const expenseSchema=z.object({title:z.string().min(2),vendor:z.string().optional(),category:z.enum(["SOFTWARE","RENT","PAYROLL","MARKETING","TRAVEL","UTILITIES","OTHER"]),amount:z.coerce.number().positive(),date:z.string(),notes:z.string().optional()});
+export const employeeSchema=z.object({name:z.string().min(2),email:z.string().email().optional().or(z.literal("")),phone:z.string().optional(),position:z.string().min(2),department:z.string().optional(),salary:z.coerce.number().nonnegative()});

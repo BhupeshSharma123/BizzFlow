@@ -1,0 +1,9 @@
+node_modules
+.next
+.env*.local
+.vercel
+.cache
+.npm
+.DS_Store
+*.log
+prisma/dev.db-journal

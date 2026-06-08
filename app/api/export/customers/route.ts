@@ -1,0 +1,2 @@
+import { auth } from "@/auth";import { prisma } from "@/lib/prisma";
+export async function GET(){const s=await auth();if(!s?.user.businessId)return new Response("Unauthorized",{status:401});const rows=await prisma.customer.findMany({where:{businessId:s.user.businessId}});const csv=["Name,Email,Phone,Company,Status",...rows.map(r=>[r.name,r.email,r.phone,r.company,r.status].map(v=>`"${String(v||"").replaceAll('"','""')}"`).join(","))].join("\n");return new Response(csv,{headers:{"content-type":"text/csv","content-disposition":"attachment; filename=customers.csv"}})}

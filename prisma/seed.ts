@@ -1,0 +1,23 @@
+import bcrypt from "bcryptjs";
+import { PrismaClient, RoleName } from "@prisma/client";
+const prisma = new PrismaClient();
+async function main(){
+  const roleData: Record<RoleName,string[]> = { OWNER:["*"], MANAGER:["dashboard:read","customers:*","products:*","invoices:*","expenses:*","employees:read","analytics:read","settings:read"], EMPLOYEE:["dashboard:read","customers:read","products:read","invoices:read","expenses:create","analytics:read"] };
+  const roles: any = {}; for (const name of Object.keys(roleData) as RoleName[]) roles[name]=await prisma.role.upsert({where:{name},update:{permissions:JSON.stringify(roleData[name])},create:{name,description:`${name} role`,permissions:JSON.stringify(roleData[name])}});
+  const business = await prisma.business.upsert({ where:{slug:"acme-studio"}, update:{}, create:{name:"Acme Studio",slug:"acme-studio",email:"hello@acme.test",phone:"+1 555 0199",address:"100 Market Street, San Francisco",taxRate:8} });
+  const passwordHash = await bcrypt.hash("password123",12);
+  await prisma.user.upsert({where:{email:"owner@bizflow.com"},update:{},create:{name:"Avery Owner",email:"owner@bizflow.com",passwordHash,emailVerified:new Date(),roleId:roles.OWNER.id,businessId:business.id}});
+  await prisma.user.upsert({where:{email:"manager@bizflow.com"},update:{},create:{name:"Mina Manager",email:"manager@bizflow.com",passwordHash,emailVerified:new Date(),roleId:roles.MANAGER.id,businessId:business.id}});
+  const customers = await Promise.all(["Northstar Cafe","Bright Dental","Pixel Forge","Urban Bloom","Summit Fitness"].map((name,i)=>prisma.customer.upsert({where:{id:`seed-customer-${i}`},update:{},create:{id:`seed-customer-${i}`,businessId:business.id,name,email:`client${i+1}@example.com`,phone:`555-010${i}`,company:name,status:i%2?"LEAD":"ACTIVE",address:`${10+i} Main St`,notes:{create:{body:"High-value relationship. Follow up monthly."}}}})));
+  const cat1=await prisma.category.upsert({where:{businessId_name:{businessId:business.id,name:"Hardware"}},update:{},create:{businessId:business.id,name:"Hardware",color:"#6366f1"}});
+  const cat2=await prisma.category.upsert({where:{businessId_name:{businessId:business.id,name:"Services"}},update:{},create:{businessId:business.id,name:"Services",color:"#06b6d4"}});
+  const products = await Promise.all([
+    ["POS Terminal","POS-100",cat1.id,230,499,24],["Receipt Printer","PRN-204",cat1.id,80,179,7],["Inventory Audit","SRV-INV",cat2.id,200,750,99],["Premium Support","SRV-SUP",cat2.id,50,299,99],["Barcode Scanner","SCN-18",cat1.id,45,129,3]
+  ].map(([name,sku,categoryId,costPrice,sellingPrice,quantity]:any)=>prisma.product.upsert({where:{businessId_sku:{businessId:business.id,sku}},update:{},create:{businessId:business.id,name,sku,categoryId,costPrice,sellingPrice,quantity,lowStockAt:8,status:quantity<=8?"LOW_STOCK":"ACTIVE"}})));
+  for(let i=0;i<8;i++){const p=products[i%products.length];const subtotal=p.sellingPrice*(i%3+1);const tax=subtotal*.08;await prisma.invoice.upsert({where:{businessId_number:{businessId:business.id,number:`INV-${String(i+1).padStart(5,"0")}`}},update:{},create:{businessId:business.id,customerId:customers[i%customers.length].id,number:`INV-${String(i+1).padStart(5,"0")}`,subtotal,tax,total:subtotal+tax,paidAmount:i%3===0?subtotal+tax:0,status:i%3===0?"PAID":"SENT",dueDate:new Date(Date.now()+86400000*(7+i)),items:{create:{productId:p.id,description:p.name,quantity:i%3+1,unitPrice:p.sellingPrice,total:subtotal}}}})}
+  for (const [title,category,amount] of [["Figma seats","SOFTWARE",144],["Office rent","RENT",2200],["Google Ads","MARKETING",900],["Payroll run","PAYROLL",8200],["Client travel","TRAVEL",480]] as any[]) await prisma.expense.create({data:{businessId:business.id,title,category,amount,date:new Date(),vendor:title.split(" ")[0]}}).catch(()=>{});
+  for (const [name,position,salary] of [["Nora Patel","Operations Lead",78000],["Leo Chen","Sales Manager",72000],["Iris Stone","Support Specialist",56000]] as any[]) await prisma.employee.create({data:{businessId:business.id,name,email:name.toLowerCase().replaceAll(" ",".")+"@acme.test",position,department:"Operations",salary,attendance:{create:{date:new Date(),status:"PRESENT",checkIn:new Date()}}}}).catch(()=>{});
+  await prisma.notification.createMany({data:[{businessId:business.id,title:"Low stock alert",body:"Barcode Scanner is below the low stock threshold.",type:"warning"},{businessId:business.id,title:"Invoice paid",body:"INV-00001 was paid successfully.",type:"success"}]}).catch(()=>{});
+  await prisma.auditLog.create({data:{businessId:business.id,action:"seed.completed",entity:"System"}});
+}
+main().finally(()=>prisma.$disconnect());
